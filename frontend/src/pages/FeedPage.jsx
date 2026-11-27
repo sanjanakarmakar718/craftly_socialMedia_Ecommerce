@@ -127,7 +127,7 @@ export default function FeedPage({
             Your feed is empty!
           </h2>
           <p className="auth-subtitle" style={{ maxWidth: '420px', margin: '8px auto 20px' }}>
-            Follow artisans to see their handmade creations here.
+            Your feed shows creations from artists you follow. Follow artists or check back when they’ve shared a post.
             Discover amazing craftspeople on the Explore page!
           </p>
           <button

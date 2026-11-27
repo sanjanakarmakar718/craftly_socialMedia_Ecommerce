@@ -89,6 +89,12 @@ export default function Navbar({ currentView, setCurrentView, currentUser, onLog
                 🌸 Feed
               </button>
               <button
+                className={`nav-btn ${currentView === 'following' ? 'nav-btn-active' : 'nav-btn-ghost'}`}
+                onClick={() => setCurrentView('following')}
+              >
+                Following
+              </button>
+              <button
                 className={`nav-btn ${currentView === 'saved' ? 'nav-btn-active' : 'nav-btn-ghost'}`}
                 onClick={() => setCurrentView('saved')}
               >

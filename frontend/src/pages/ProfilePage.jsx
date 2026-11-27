@@ -3,7 +3,7 @@ import PipMascot from '../assets/PipMascot';
 import EditProfileModal from '../components/EditProfileModal';
 import PostCard from '../components/PostCard';
 import PostDetailModal from '../components/PostDetailModal';
-import { getProfile, getUserCreations } from '../services/api';
+import { getProfile, getUserCreations, toggleFollow } from '../services/api';
 
 /**
  * ProfilePage Component
@@ -27,6 +27,8 @@ export default function ProfilePage({
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState('');
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [followLoading, setFollowLoading] = useState(false);
+  const [followError, setFollowError] = useState('');
 
   // Fetch profile on mount or when targetUsername changes
   useEffect(() => {
@@ -107,6 +109,25 @@ export default function ProfilePage({
     setCreations((previous) =>
       previous.map((post) => (post.id === postId ? { ...post, is_saved: isSaved } : post))
     );
+  };
+
+  const handleFollowToggle = async () => {
+    if (!currentUser || !isArtist || isOwnProfile || profileData.id === currentUser.id || followLoading) return;
+
+    setFollowLoading(true);
+    setFollowError('');
+    const result = await toggleFollow(profileData.username);
+    setFollowLoading(false);
+
+    if (result.ok && result.data.success) {
+      setProfileData((previous) => ({
+        ...previous,
+        is_following: result.data.is_following,
+        followers_count: result.data.followers_count,
+      }));
+    } else {
+      setFollowError(result.data?.message || 'Could not update your following status.');
+    }
   };
 
   if (loading) {
@@ -226,6 +247,20 @@ export default function ProfilePage({
                 >
                   ✏️ Edit Profile
                 </button>
+              ) : currentUser && isArtist && profileData.id !== currentUser.id ? (
+                <div className="profile-follow-actions">
+                  <button
+                    className={`nav-btn ${profileData.is_following ? 'nav-btn-ghost' : 'nav-btn-primary'}`}
+                    onClick={handleFollowToggle}
+                    disabled={followLoading}
+                  >
+                    {followLoading ? 'Updating...' : profileData.is_following ? 'Following ✓' : 'Follow Artist 🌸'}
+                  </button>
+                  <span className="profile-followers-count">
+                    {profileData.followers_count || 0} {profileData.followers_count === 1 ? 'follower' : 'followers'}
+                  </span>
+                  {followError && <div className="alert-box alert-error">{followError}</div>}
+                </div>
               ) : (
                 <span
                   style={{

@@ -5,6 +5,7 @@ import LoginPage from './pages/LoginPage';
 import ProfilePage from './pages/ProfilePage';
 import DashboardPlaceholder from './pages/DashboardPlaceholder';
 import FeedPage from './pages/FeedPage';
+import FollowingPage from './pages/FollowingPage';
 import ExplorePage from './pages/ExplorePage';
 import SavedPostsPage from './pages/SavedPostsPage';
 import ProductsPage from './pages/ProductsPage';
@@ -145,6 +146,13 @@ export default function App() {
             onNavigateToExplore={() => setCurrentView('explore')}
             onNavigateToProfile={handleNavigateToProfile}
             onNavigateToProduct={handleViewProduct}
+          />
+        )}
+
+        {currentView === 'following' && currentUser && (
+          <FollowingPage
+            onNavigateToProfile={handleNavigateToProfile}
+            onNavigateToExplore={() => setCurrentView('explore')}
           />
         )}
 

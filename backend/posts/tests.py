@@ -10,7 +10,7 @@ from rest_framework.test import APIClient
 from unittest.mock import patch
 
 from accounts.models import CustomUser
-from .models import Post, SavedPost
+from .models import Follow, Post, SavedPost
 from products.models import Product
 
 
@@ -94,6 +94,110 @@ class SavedPostAPITests(TestCase):
         with self.assertRaises(IntegrityError):
             with transaction.atomic():
                 SavedPost.objects.create(user=self.customer, post=self.post)
+
+
+class FollowFeatureAPITests(TestCase):
+    def setUp(self):
+        self.artist = CustomUser.objects.create_user(
+            username='follow_artist',
+            email='follow_artist@example.com',
+            password='CraftlyTest123!',
+            role='ARTIST',
+        )
+        self.other_artist = CustomUser.objects.create_user(
+            username='other_follow_artist',
+            email='other_follow_artist@example.com',
+            password='CraftlyTest123!',
+            role='ARTIST',
+        )
+        self.customer = CustomUser.objects.create_user(
+            username='follow_customer',
+            email='follow_customer@example.com',
+            password='CraftlyTest123!',
+            role='CUSTOMER',
+        )
+        self.other_customer = CustomUser.objects.create_user(
+            username='other_follow_customer',
+            email='other_follow_customer@example.com',
+            password='CraftlyTest123!',
+            role='CUSTOMER',
+        )
+        self.client = APIClient()
+        self.client.force_authenticate(user=self.customer)
+
+    def test_customer_can_follow_and_unfollow_artist(self):
+        url = f'/api/posts/follow/{self.artist.username}/'
+
+        follow_response = self.client.post(url)
+        self.assertEqual(follow_response.status_code, 200)
+        self.assertTrue(follow_response.data['is_following'])
+        self.assertEqual(follow_response.data['followers_count'], 1)
+        self.assertTrue(Follow.objects.filter(follower=self.customer, artist=self.artist).exists())
+
+        unfollow_response = self.client.post(url)
+        self.assertEqual(unfollow_response.status_code, 200)
+        self.assertFalse(unfollow_response.data['is_following'])
+        self.assertEqual(unfollow_response.data['followers_count'], 0)
+        self.assertFalse(Follow.objects.filter(follower=self.customer, artist=self.artist).exists())
+
+    def test_duplicate_follow_relationship_is_rejected(self):
+        Follow.objects.create(follower=self.customer, artist=self.artist)
+
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                Follow.objects.create(follower=self.customer, artist=self.artist)
+
+    def test_user_cannot_follow_themselves(self):
+        self.client.force_authenticate(user=self.artist)
+
+        response = self.client.post(f'/api/posts/follow/{self.artist.username}/')
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('cannot follow yourself', response.data['message'].lower())
+
+    def test_customer_account_cannot_be_followed(self):
+        response = self.client.post(f'/api/posts/follow/{self.other_customer.username}/')
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('only registered artisans', response.data['message'].lower())
+        self.assertFalse(Follow.objects.exists())
+
+    def test_artist_can_follow_another_artist(self):
+        self.client.force_authenticate(user=self.artist)
+
+        response = self.client.post(f'/api/posts/follow/{self.other_artist.username}/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.data['is_following'])
+        self.assertTrue(Follow.objects.filter(follower=self.artist, artist=self.other_artist).exists())
+
+    def test_feed_and_following_list_only_include_followed_artists(self):
+        followed_post = Post.objects.create(
+            author=self.artist,
+            image='posts/followed-artist.png',
+            caption='Followed artist creation',
+        )
+        unfollowed_post = Post.objects.create(
+            author=self.other_artist,
+            image='posts/unfollowed-artist.png',
+            caption='Unfollowed artist creation',
+        )
+        Follow.objects.create(follower=self.customer, artist=self.artist)
+
+        feed_response = self.client.get('/api/posts/feed/')
+        following_response = self.client.get('/api/posts/following/')
+
+        self.assertEqual(feed_response.status_code, 200)
+        self.assertEqual(
+            [post['id'] for post in feed_response.data['results']],
+            [followed_post.id],
+        )
+        self.assertNotIn(unfollowed_post.id, [post['id'] for post in feed_response.data['results']])
+        self.assertEqual(following_response.status_code, 200)
+        self.assertEqual(
+            [artist['username'] for artist in following_response.data['following']],
+            [self.artist.username],
+        )
 
 
 class ProductPostAPITests(TestCase):

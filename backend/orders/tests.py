@@ -186,6 +186,23 @@ class ShoppingAPITests(TestCase):
         self.assertFalse(Order.objects.exists())
         self.assertTrue(CartItem.objects.filter(cart__customer=self.customer).exists())
 
+    def test_checkout_rejects_pin_codes_unless_they_are_six_digits(self):
+        self.client.force_authenticate(user=self.customer)
+        self.add_product()
+
+        for pin_code in ('12345', '1234567', '12a456'):
+            with self.subTest(pin_code=pin_code):
+                response = self.client.post(
+                    '/api/orders/checkout/',
+                    {**self.delivery_details(), 'pin_code': pin_code},
+                    format='json',
+                )
+                self.assertEqual(response.status_code, 400)
+                self.assertIn('pin_code', response.data['errors'])
+
+        self.assertFalse(Order.objects.exists())
+        self.assertTrue(CartItem.objects.filter(cart__customer=self.customer).exists())
+
     def test_checkout_rejects_products_that_become_unavailable(self):
         self.client.force_authenticate(user=self.customer)
         self.add_product()

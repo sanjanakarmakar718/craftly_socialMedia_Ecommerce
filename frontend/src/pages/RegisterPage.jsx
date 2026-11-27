@@ -248,7 +248,7 @@ export default function RegisterPage({ onNavigateToLogin, onRegisterSuccess }) {
                     id="password"
                     name="password"
                     type={showPassword ? 'text' : 'password'}
-                    className={`craft-input ${fieldErrors.password ? 'input-error' : ''}`}
+                    className={`craft-input password-input ${fieldErrors.password ? 'input-error' : ''}`}
                     placeholder="At least 6 characters"
                     value={formData.password}
                     onChange={handleChange}
@@ -257,6 +257,8 @@ export default function RegisterPage({ onNavigateToLogin, onRegisterSuccess }) {
                     type="button"
                     className="password-toggle-btn"
                     onClick={() => setShowPassword(!showPassword)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    aria-pressed={showPassword}
                   >
                     {showPassword ? 'Hide' : 'Show'}
                   </button>
@@ -273,7 +275,7 @@ export default function RegisterPage({ onNavigateToLogin, onRegisterSuccess }) {
                     id="confirm_password"
                     name="confirm_password"
                     type={showConfirmPassword ? 'text' : 'password'}
-                    className={`craft-input ${fieldErrors.confirm_password ? 'input-error' : ''}`}
+                    className={`craft-input password-input ${fieldErrors.confirm_password ? 'input-error' : ''}`}
                     placeholder="Repeat password"
                     value={formData.confirm_password}
                     onChange={handleChange}
@@ -282,6 +284,8 @@ export default function RegisterPage({ onNavigateToLogin, onRegisterSuccess }) {
                     type="button"
                     className="password-toggle-btn"
                     onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                    aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
+                    aria-pressed={showConfirmPassword}
                   >
                     {showConfirmPassword ? 'Hide' : 'Show'}
                   </button>

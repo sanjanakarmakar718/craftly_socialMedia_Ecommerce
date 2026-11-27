@@ -117,7 +117,7 @@ export default function LoginPage({ onNavigateToRegister, onLoginSuccess }) {
                   id="login_password"
                   name="password"
                   type={showPassword ? 'text' : 'password'}
-                  className="craft-input"
+                  className="craft-input password-input"
                   placeholder="Enter your password"
                   value={formData.password}
                   onChange={handleChange}
@@ -128,6 +128,8 @@ export default function LoginPage({ onNavigateToRegister, onLoginSuccess }) {
                   type="button"
                   className="password-toggle-btn"
                   onClick={() => setShowPassword(!showPassword)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  aria-pressed={showPassword}
                 >
                   {showPassword ? 'Hide' : 'Show'}
                 </button>

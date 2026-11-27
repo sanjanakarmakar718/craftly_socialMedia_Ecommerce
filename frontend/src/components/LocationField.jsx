@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 
-const LOCATIONS_BY_STATE = {
+export const INDIAN_CITIES_BY_STATE = {
   'Andhra Pradesh': ['Amaravati', 'Visakhapatnam', 'Vijayawada', 'Tirupati'],
   'Arunachal Pradesh': ['Itanagar', 'Naharlagun'],
   Assam: ['Guwahati', 'Dibrugarh', 'Silchar'],
@@ -39,7 +39,7 @@ const LOCATIONS_BY_STATE = {
   Puducherry: ['Puducherry', 'Karaikal'],
 };
 
-const INDIAN_LOCATIONS = Object.entries(LOCATIONS_BY_STATE)
+const INDIAN_LOCATIONS = Object.entries(INDIAN_CITIES_BY_STATE)
   .flatMap(([state, cities]) => cities.map((city) => `${city}, ${state}, India`))
   .sort((first, second) => first.localeCompare(second));
 const INDIAN_LOCATION_SET = new Set(INDIAN_LOCATIONS);

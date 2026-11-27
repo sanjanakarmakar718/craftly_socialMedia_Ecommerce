@@ -3,134 +3,122 @@ import PipMascot from '../assets/PipMascot';
 
 export default function Navbar({ currentView, setCurrentView, currentUser, onLogout, onSearchArtist }) {
   const [searchInput, setSearchInput] = useState('');
+  const accountViews = ['following', 'saved', 'cart', 'checkout', 'orders', 'artist-orders', 'dashboard'];
+  const accountMenuActive = accountViews.includes(currentView);
 
-  const handleSearchSubmit = (e) => {
-    e.preventDefault();
+  const handleSearchSubmit = (event) => {
+    event.preventDefault();
     if (searchInput.trim()) {
       onSearchArtist(searchInput.trim().replace(/^@/, ''));
       setSearchInput('');
     }
   };
 
+  const navigateFromMenu = (view, event) => {
+    setCurrentView(view);
+    const menu = event.currentTarget.closest('details');
+    if (menu) menu.open = false;
+  };
+
+  const navButton = (view, label, active = currentView === view) => (
+    <button
+      type="button"
+      className={`nav-btn ${active ? 'nav-btn-active' : 'nav-btn-ghost'}`}
+      onClick={() => setCurrentView(view)}
+      aria-current={active ? 'page' : undefined}
+    >
+      {label}
+    </button>
+  );
+
   return (
     <header className="craftly-nav">
       <div className="nav-container">
-        {/* Brand Logo with cute Pip */}
         <div
           className="brand-logo"
           onClick={() => setCurrentView(currentUser ? 'profile' : 'login')}
           title="Craftly Home"
         >
           <PipMascot pose="sitting" size={38} />
-          <div>
-            <div className="brand-name">
-              Craftly <span style={{ fontSize: '18px' }}>✨</span>
-            </div>
+          <div className="brand-name">
+            Craftly <span style={{ fontSize: '18px' }}>✨</span>
           </div>
           <span className="brand-tag">Handmade Crafts</span>
         </div>
 
-        {/* Public Artisan Search Bar */}
         <form onSubmit={handleSearchSubmit} className="public-lookup-bar">
-          <span>🔍</span>
+          <span aria-hidden="true">🔍</span>
           <input
             type="text"
             className="public-lookup-input"
             placeholder="Search @artisan..."
+            aria-label="Search artisan by username"
             value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
+            onChange={(event) => setSearchInput(event.target.value)}
           />
         </form>
 
-        {/* Navigation Actions */}
-        <nav className="nav-actions">
-          <button
-            className={`nav-btn ${currentView === 'marketplace' || currentView === 'product-detail' ? 'nav-btn-active' : 'nav-btn-ghost'}`}
-            onClick={() => setCurrentView('marketplace')}
-          >
-            🛍️ Shop
-          </button>
-          {currentUser?.role === 'CUSTOMER' && (
-            <>
-              <button
-                className={`nav-btn ${currentView === 'cart' || currentView === 'checkout' ? 'nav-btn-active' : 'nav-btn-ghost'}`}
-                onClick={() => setCurrentView('cart')}
-              >
-                🛒 Cart
-              </button>
-              <button
-                className={`nav-btn ${currentView === 'orders' ? 'nav-btn-active' : 'nav-btn-ghost'}`}
-                onClick={() => setCurrentView('orders')}
-              >
-                📦 My Orders
-              </button>
-            </>
-          )}
-          {currentUser?.role === 'ARTIST' && (
-            <button
-              className={`nav-btn ${currentView === 'artist-orders' ? 'nav-btn-active' : 'nav-btn-ghost'}`}
-              onClick={() => setCurrentView('artist-orders')}
-            >
-              📦 Orders
-            </button>
-          )}
-          <button
-            className={`nav-btn ${currentView === 'explore' ? 'nav-btn-active' : 'nav-btn-ghost'}`}
-            onClick={() => setCurrentView('explore')}
-          >
-            🔍 Explore
-          </button>
+        <nav className="nav-actions" aria-label="Main navigation">
+          {navButton('marketplace', '🛍️ Shop', currentView === 'marketplace' || currentView === 'product-detail')}
+          {navButton('explore', '🔍 Explore')}
+
           {currentUser ? (
             <>
-              <button
-                className={`nav-btn ${currentView === 'feed' ? 'nav-btn-active' : 'nav-btn-ghost'}`}
-                onClick={() => setCurrentView('feed')}
-              >
-                🌸 Feed
-              </button>
-              <button
-                className={`nav-btn ${currentView === 'following' ? 'nav-btn-active' : 'nav-btn-ghost'}`}
-                onClick={() => setCurrentView('following')}
-              >
-                Following
-              </button>
-              <button
-                className={`nav-btn ${currentView === 'saved' ? 'nav-btn-active' : 'nav-btn-ghost'}`}
-                onClick={() => setCurrentView('saved')}
-              >
-                🔖 Saved
-              </button>
-              <button
-                className={`nav-btn ${currentView === 'profile' ? 'nav-btn-active' : 'nav-btn-ghost'}`}
-                onClick={() => setCurrentView('profile')}
-              >
-                🌸 My Profile
-              </button>
-              <button
-                className={`nav-btn ${currentView === 'dashboard' ? 'nav-btn-active' : 'nav-btn-ghost'}`}
-                onClick={() => setCurrentView('dashboard')}
-              >
-                🎨 Creative Space
-              </button>
-              <button
-                className="nav-btn nav-btn-ghost"
-                onClick={onLogout}
-              >
-                Log Out
-              </button>
+              {navButton('feed', '🌸 Feed')}
+              {navButton('profile', '🌸 My Profile')}
+              <details className="nav-menu">
+                <summary
+                  className={`nav-btn ${accountMenuActive ? 'nav-btn-active' : 'nav-btn-ghost'}`}
+                  aria-label="Account and more"
+                  aria-current={accountMenuActive ? 'page' : undefined}
+                >
+                  More <span aria-hidden="true">⌄</span>
+                </summary>
+                <div className="nav-menu-panel">
+                  <span className="nav-menu-heading">Your Craftly</span>
+                  <button type="button" className="nav-menu-item" onClick={(event) => navigateFromMenu('following', event)}>
+                    Following
+                  </button>
+                  <button type="button" className="nav-menu-item" onClick={(event) => navigateFromMenu('saved', event)}>
+                    🔖 Saved Posts
+                  </button>
+                  {currentUser.role === 'CUSTOMER' && (
+                    <>
+                      <button type="button" className="nav-menu-item" onClick={(event) => navigateFromMenu('cart', event)}>
+                        🛒 Cart
+                      </button>
+                      <button type="button" className="nav-menu-item" onClick={(event) => navigateFromMenu('orders', event)}>
+                        📦 My Orders
+                      </button>
+                    </>
+                  )}
+                  {currentUser.role === 'ARTIST' && (
+                    <button type="button" className="nav-menu-item" onClick={(event) => navigateFromMenu('artist-orders', event)}>
+                      📦 Orders
+                    </button>
+                  )}
+                  <button type="button" className="nav-menu-item" onClick={(event) => navigateFromMenu('dashboard', event)}>
+                    🎨 Creative Space
+                  </button>
+                  <span className="nav-menu-divider" />
+                  <button
+                    type="button"
+                    className="nav-menu-item nav-menu-logout"
+                    onClick={(event) => {
+                      const menu = event.currentTarget.closest('details');
+                      if (menu) menu.open = false;
+                      onLogout();
+                    }}
+                  >
+                    Log Out
+                  </button>
+                </div>
+              </details>
             </>
           ) : (
             <>
-              <button
-                className={`nav-btn ${currentView === 'login' ? 'nav-btn-active' : 'nav-btn-ghost'}`}
-                onClick={() => setCurrentView('login')}
-              >
-                Log In
-              </button>
-              <button
-                className="nav-btn nav-btn-primary"
-                onClick={() => setCurrentView('register')}
-              >
+              {navButton('login', 'Log In')}
+              <button type="button" className="nav-btn nav-btn-primary" onClick={() => setCurrentView('register')}>
                 Join Community 🎨
               </button>
             </>

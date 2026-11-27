@@ -121,9 +121,9 @@ export default function PostCard({
           loading="lazy"
         />
 
-        {post.product && (
-          <div className="post-sale-badge">
-            <span>For Sale</span>
+        <div className={`post-kind-badge ${post.product ? 'post-kind-sale' : 'post-kind-sharing'}`}>
+          <span>{post.product ? 'For sale' : 'Just sharing'}</span>
+          {post.product && (
             <button
               type="button"
               onClick={(event) => {
@@ -133,8 +133,8 @@ export default function PostCard({
             >
               View product
             </button>
-          </div>
-        )}
+          )}
+        </div>
 
         {currentUser && (
           <button

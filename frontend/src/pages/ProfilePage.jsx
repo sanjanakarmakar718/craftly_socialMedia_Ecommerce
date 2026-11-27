@@ -3,7 +3,13 @@ import PipMascot from '../assets/PipMascot';
 import EditProfileModal from '../components/EditProfileModal';
 import PostCard from '../components/PostCard';
 import PostDetailModal from '../components/PostDetailModal';
-import { getProfile, getUserCreations, toggleFollow } from '../services/api';
+import {
+  getFollowingList,
+  getProfile,
+  getSavedPosts,
+  getUserCreations,
+  toggleFollow,
+} from '../services/api';
 
 /**
  * ProfilePage Component
@@ -29,6 +35,18 @@ export default function ProfilePage({
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [followLoading, setFollowLoading] = useState(false);
   const [followError, setFollowError] = useState('');
+  const [savedCreations, setSavedCreations] = useState([]);
+  const [savedNextPage, setSavedNextPage] = useState(null);
+  const [supportedArtists, setSupportedArtists] = useState([]);
+  const [favoritesLoading, setFavoritesLoading] = useState(false);
+  const [savedLoadingMore, setSavedLoadingMore] = useState(false);
+  const [savedError, setSavedError] = useState('');
+  const [followingError, setFollowingError] = useState('');
+  const showCustomerFavorites = Boolean(
+    isOwnProfile &&
+    profileData?.role === 'CUSTOMER' &&
+    currentUser?.id === profileData.id
+  );
 
   // Fetch profile on mount or when targetUsername changes
   useEffect(() => {
@@ -88,6 +106,53 @@ export default function ProfilePage({
     };
   }, [profileData]);
 
+  useEffect(() => {
+    let isMounted = true;
+
+    if (!showCustomerFavorites) {
+      setSavedCreations([]);
+      setSavedNextPage(null);
+      setSupportedArtists([]);
+      setFavoritesLoading(false);
+      setSavedError('');
+      setFollowingError('');
+      return () => {
+        isMounted = false;
+      };
+    }
+
+    async function fetchCustomerFavorites() {
+      setFavoritesLoading(true);
+      setSavedError('');
+      setFollowingError('');
+      const [savedResult, followingResult] = await Promise.all([
+        getSavedPosts(),
+        getFollowingList(),
+      ]);
+
+      if (!isMounted) return;
+      setFavoritesLoading(false);
+
+      if (savedResult.ok) {
+        setSavedCreations(savedResult.data.results || []);
+        setSavedNextPage(savedResult.data.next ? 2 : null);
+      } else {
+        setSavedError(savedResult.data?.message || 'Could not load saved creations.');
+      }
+
+      if (followingResult.ok && followingResult.data.success) {
+        setSupportedArtists(followingResult.data.following || []);
+      } else {
+        setFollowingError(followingResult.data?.message || 'Could not load artists you follow.');
+      }
+    }
+
+    fetchCustomerFavorites();
+    return () => {
+      isMounted = false;
+    };
+  }, [showCustomerFavorites, profileData?.id]);
+
   const handleModalUpdated = (updatedUser) => {
     setProfileData(updatedUser);
     if (onProfileUpdated) {
@@ -109,6 +174,25 @@ export default function ProfilePage({
     setCreations((previous) =>
       previous.map((post) => (post.id === postId ? { ...post, is_saved: isSaved } : post))
     );
+    if (!isSaved) {
+      setSavedCreations((previous) => previous.filter((post) => post.id !== postId));
+    }
+  };
+
+  const handleLoadMoreSaved = async () => {
+    if (!savedNextPage || savedLoadingMore) return;
+
+    setSavedLoadingMore(true);
+    setSavedError('');
+    const result = await getSavedPosts(savedNextPage);
+    setSavedLoadingMore(false);
+
+    if (result.ok) {
+      setSavedCreations((previous) => [...previous, ...(result.data.results || [])]);
+      setSavedNextPage(result.data.next ? savedNextPage + 1 : null);
+    } else {
+      setSavedError(result.data?.message || 'Could not load more saved creations.');
+    }
   };
 
   const handleFollowToggle = async () => {
@@ -373,9 +457,95 @@ export default function ProfilePage({
                   </div>
                 )}
               </>
+            ) : showCustomerFavorites ? (
+              <div className="customer-favorites">
+                <section className="customer-favorite-section">
+                  <h3>Saved handmade creations</h3>
+                  {favoritesLoading ? (
+                    <div className="profile-gallery-status">Loading saved creations...</div>
+                  ) : savedError ? (
+                    <div className="alert-box alert-error">{savedError}</div>
+                  ) : savedCreations.length ? (
+                    <>
+                      <div className="profile-creations-grid">
+                        {savedCreations.map((post) => (
+                          <div className="profile-creation-item" key={post.id}>
+                            <PostCard
+                              post={post}
+                              currentUser={currentUser}
+                              compact
+                              onOpenDetail={(selectedPost) => setSelectedPostId(selectedPost.id)}
+                              onViewProduct={onNavigateToProduct}
+                              onSavedChange={handleSavedChange}
+                            />
+                            <button
+                              type="button"
+                              className="favorite-artist-link"
+                              onClick={() => onNavigateToProfile && onNavigateToProfile(post.author.username)}
+                            >
+                              By {post.author.full_name || `@${post.author.username}`}
+                            </button>
+                            {post.caption && <p className="profile-creation-caption">{post.caption}</p>}
+                          </div>
+                        ))}
+                      </div>
+                      {savedNextPage && (
+                        <button
+                          type="button"
+                          className="nav-btn nav-btn-ghost favorite-load-more"
+                          onClick={handleLoadMoreSaved}
+                          disabled={savedLoadingMore}
+                        >
+                          {savedLoadingMore ? 'Loading...' : 'Load more saved creations'}
+                        </button>
+                      )}
+                    </>
+                  ) : (
+                    <div className="profile-gallery-status">
+                      <span>No saved creations yet. Bookmark posts to collect them here.</span>
+                    </div>
+                  )}
+                </section>
+
+                <section className="customer-favorite-section">
+                  <h3>Artists you support</h3>
+                  {favoritesLoading ? (
+                    <div className="profile-gallery-status">Loading artists you follow...</div>
+                  ) : followingError ? (
+                    <div className="alert-box alert-error">{followingError}</div>
+                  ) : supportedArtists.length ? (
+                    <div className="favorite-artists-list">
+                      {supportedArtists.map((artist) => (
+                        <button
+                          type="button"
+                          className="favorite-artist-card"
+                          key={artist.id}
+                          onClick={() => onNavigateToProfile && onNavigateToProfile(artist.username)}
+                        >
+                          <span className="following-artist-avatar">
+                            {artist.profile_picture_url ? (
+                              <img src={artist.profile_picture_url} alt="" />
+                            ) : (
+                              <PipMascot pose="frame" size={48} />
+                            )}
+                          </span>
+                          <span className="following-artist-name">
+                            <strong>{artist.full_name || artist.username}</strong>
+                            <span>@{artist.username}</span>
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="profile-gallery-status">
+                      <span>You aren’t following any artists yet.</span>
+                    </div>
+                  )}
+                </section>
+              </div>
             ) : (
               <p style={{ fontSize: '13.5px', color: '#7A7585', maxWidth: '520px', margin: '0 auto' }}>
-                Favorite handmade collections and supported small shops will appear here as Craftly grows.
+                Favorite creations and followed artists are visible only to the account owner.
               </p>
             )}
           </div>

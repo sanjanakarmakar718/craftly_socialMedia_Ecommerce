@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import PipMascot from '../assets/PipMascot';
+import { INDIAN_CITIES_BY_STATE } from '../components/LocationField';
 import { getCart, placeOrder } from '../services/api';
 
 function formatPrice(price) {
@@ -18,6 +19,9 @@ const initialDetails = {
   pin_code: '',
 };
 
+const OTHER_CITY = '__other__';
+const STATE_NAMES = Object.keys(INDIAN_CITIES_BY_STATE);
+
 export default function CheckoutPage({ currentUser, onBackToCart, onOrderPlaced }) {
   const [cart, setCart] = useState(null);
   const [details, setDetails] = useState({
@@ -27,6 +31,8 @@ export default function CheckoutPage({ currentUser, onBackToCart, onOrderPlaced 
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [cityIsCustom, setCityIsCustom] = useState(false);
+  const [pinError, setPinError] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -42,11 +48,38 @@ export default function CheckoutPage({ currentUser, onBackToCart, onOrderPlaced 
   }, []);
 
   const handleChange = (event) => {
-    setDetails((previous) => ({ ...previous, [event.target.name]: event.target.value }));
+    const { name, value } = event.target;
+    if (name === 'state') {
+      setCityIsCustom(false);
+      setDetails((previous) => ({ ...previous, state: value, city: '' }));
+      return;
+    }
+
+    if (name === 'pin_code') {
+      setPinError('');
+      setDetails((previous) => ({ ...previous, pin_code: value.replace(/\D/g, '').slice(0, 6) }));
+      return;
+    }
+
+    setDetails((previous) => ({ ...previous, [name]: value }));
+  };
+
+  const handleCityChange = (event) => {
+    const { value } = event.target;
+    setCityIsCustom(value === OTHER_CITY);
+    setDetails((previous) => ({
+      ...previous,
+      city: value === OTHER_CITY ? '' : value,
+    }));
   };
 
   const handleSubmit = async (event) => {
     event.preventDefault();
+    if (!/^\d{6}$/.test(details.pin_code)) {
+      setPinError('Enter a valid six-digit PIN code.');
+      return;
+    }
+
     setSubmitting(true);
     setError('');
     const result = await placeOrder(details);
@@ -136,36 +169,72 @@ export default function CheckoutPage({ currentUser, onBackToCart, onOrderPlaced 
             </label>
             <label>
               City
-              <input
+              <select
                 className="craft-input"
                 name="city"
-                value={details.city}
-                onChange={handleChange}
-                maxLength={100}
+                value={cityIsCustom ? OTHER_CITY : details.city}
+                onChange={handleCityChange}
+                disabled={!details.state}
                 required
-              />
+              >
+                <option value="">
+                  {details.state ? 'Choose a city' : 'Choose a state first'}
+                </option>
+                {(INDIAN_CITIES_BY_STATE[details.state] || []).map((city) => (
+                  <option value={city} key={city}>{city}</option>
+                ))}
+                {details.state && <option value={OTHER_CITY}>My city is not listed</option>}
+              </select>
+              {cityIsCustom && (
+                <input
+                  className="craft-input"
+                  name="city"
+                  value={details.city}
+                  onChange={handleChange}
+                  maxLength={100}
+                  placeholder="Enter your city"
+                  aria-label="Enter your city"
+                  required
+                />
+              )}
             </label>
             <label>
               State
-              <input
+              <select
                 className="craft-input"
                 name="state"
                 value={details.state}
                 onChange={handleChange}
-                maxLength={100}
                 required
-              />
+              >
+                <option value="">Choose a state or union territory</option>
+                {STATE_NAMES.map((state) => (
+                  <option value={state} key={state}>{state}</option>
+                ))}
+              </select>
             </label>
             <label>
               PIN code
               <input
                 className="craft-input"
                 name="pin_code"
+                type="text"
+                inputMode="numeric"
                 value={details.pin_code}
                 onChange={handleChange}
-                maxLength={10}
+                maxLength={6}
+                autoComplete="postal-code"
+                aria-invalid={Boolean(pinError)}
+                aria-describedby={pinError ? 'checkout-pin-error' : 'checkout-pin-hint'}
                 required
               />
+              {pinError ? (
+                <span className="checkout-field-error" id="checkout-pin-error">{pinError}</span>
+              ) : (
+                <span className="checkout-field-hint" id="checkout-pin-hint">
+                  Use the six-digit postal PIN for this address. We can’t verify city/state matches yet.
+                </span>
+              )}
             </label>
           </div>
           <p className="checkout-payment-note">Payment on delivery · No payment is collected online.</p>

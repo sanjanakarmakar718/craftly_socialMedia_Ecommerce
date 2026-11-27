@@ -62,7 +62,11 @@ class CheckoutSerializer(serializers.Serializer):
     delivery_address = serializers.CharField(max_length=1000)
     city = serializers.CharField(max_length=100)
     state = serializers.CharField(max_length=100)
-    pin_code = serializers.CharField(max_length=10)
+    pin_code = serializers.RegexField(
+        regex=r'^[0-9]{6}$',
+        max_length=10,
+        error_messages={'invalid': 'Enter a valid six-digit PIN code.'},
+    )
 
 
 class OrderItemSerializer(serializers.ModelSerializer):

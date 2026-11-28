@@ -16,10 +16,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / '.env')
 
 # Quick-start development settings - unsuitable for production
-SECRET_KEY = os.environ.get(
-    'SECRET_KEY',
-    'django-insecure-craftly-super-cute-secret-key-handmade-platform-2026'
-)
+SECRET_KEY = os.environ.get('SECRET_KEY')
 
 
 DEBUG = os.environ.get('DEBUG', 'True').lower() in (

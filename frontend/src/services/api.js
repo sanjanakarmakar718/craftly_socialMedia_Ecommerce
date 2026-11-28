@@ -4,7 +4,7 @@
  * Covers: Auth, Profiles, Posts, Likes, Saved Posts, Comments, Following
  */
 
-const API_BASE_URL = 'http://127.0.0.1:8000/api/accounts';
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000/api/accounts';
 const POSTS_API_URL = 'http://127.0.0.1:8000/api/posts';
 const PRODUCTS_API_URL = 'http://127.0.0.1:8000/api/products';
 const CART_API_URL = 'http://127.0.0.1:8000/api/cart';

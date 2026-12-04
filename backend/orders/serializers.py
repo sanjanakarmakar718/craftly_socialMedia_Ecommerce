@@ -58,7 +58,16 @@ class CartItemQuantitySerializer(serializers.Serializer):
 
 class CheckoutSerializer(serializers.Serializer):
     full_name = serializers.CharField(max_length=150)
-    contact_number = serializers.CharField(max_length=20)
+    contact_number = serializers.RegexField(
+        regex=r'^[0-9]{10}$',
+        max_length=20,
+        trim_whitespace=False,
+        error_messages={
+            'required': 'Please enter your 10-digit mobile number.',
+            'blank': 'Please enter your 10-digit mobile number.',
+            'invalid': 'Enter a valid 10-digit Indian mobile number (digits 0-9 only).',
+        },
+    )
     delivery_address = serializers.CharField(max_length=1000)
     city = serializers.CharField(max_length=100)
     state = serializers.CharField(max_length=100)

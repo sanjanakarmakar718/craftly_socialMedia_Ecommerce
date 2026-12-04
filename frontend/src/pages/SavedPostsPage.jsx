@@ -13,6 +13,7 @@ export default function SavedPostsPage({
   const [posts, setPosts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [successMessage, setSuccessMessage] = useState('');
   const [nextPage, setNextPage] = useState(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [selectedPostId, setSelectedPostId] = useState(null);
@@ -46,8 +47,9 @@ export default function SavedPostsPage({
     }
   };
 
-  const handlePostDeleted = (postId) => {
+  const handlePostDeleted = (postId, message = 'Post deleted successfully.') => {
     setPosts((previous) => previous.filter((post) => post.id !== postId));
+    setSuccessMessage(message);
   };
 
   const handlePostUpdated = (updatedPost) => {
@@ -77,6 +79,12 @@ export default function SavedPostsPage({
         </div>
       </header>
 
+      {successMessage && (
+        <div className="alert-box alert-success" role="status">
+          <span>✨</span>
+          <span>{successMessage}</span>
+        </div>
+      )}
       {error && <div className="alert-box alert-error">{error}</div>}
 
       {!error && posts.length === 0 ? (
@@ -103,6 +111,7 @@ export default function SavedPostsPage({
                   onAuthorClick={onNavigateToProfile}
                   onViewProduct={onNavigateToProduct}
                   onSavedChange={handleSavedChange}
+                  onPostDeleted={handlePostDeleted}
                 />
                 {post.caption && <p className="saved-post-caption">{post.caption}</p>}
               </div>

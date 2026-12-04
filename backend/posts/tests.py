@@ -10,7 +10,8 @@ from rest_framework.test import APIClient
 from unittest.mock import patch
 
 from accounts.models import CustomUser
-from .models import Follow, Post, SavedPost
+from orders.models import Order, OrderItem
+from .models import Comment, Follow, Like, Post, SavedPost
 from products.models import Product
 
 
@@ -336,3 +337,113 @@ class ProductPostAPITests(TestCase):
         self.assertEqual(response.status_code, 200)
         post.refresh_from_db()
         self.assertEqual(post.caption, 'Updated caption')
+
+    def test_only_author_can_delete_post_and_related_social_data_is_cleaned(self):
+        other_artist = CustomUser.objects.create_user(
+            username='other_post_artist',
+            email='other_post_artist@example.com',
+            password='CraftlyTest123!',
+            role='ARTIST',
+        )
+        customer = CustomUser.objects.create_user(
+            username='post_fan_customer',
+            email='post_fan@example.com',
+            password='CraftlyTest123!',
+            role='CUSTOMER',
+        )
+        post_response = self.client.post(
+            '/api/posts/',
+            {'image': make_post_image(), 'caption': 'Deletable creation'},
+            format='multipart',
+        )
+        self.assertEqual(post_response.status_code, 201)
+        post = Post.objects.get()
+        Like.objects.create(user=customer, post=post)
+        Comment.objects.create(post=post, author=customer, text='Love this!')
+        SavedPost.objects.create(user=customer, post=post)
+
+        self.client.force_authenticate(user=other_artist)
+        forbidden = self.client.delete(f'/api/posts/{post.id}/')
+        self.assertEqual(forbidden.status_code, 403)
+        self.assertTrue(Post.objects.filter(pk=post.id).exists())
+
+        self.client.force_authenticate(user=self.artist)
+        deleted = self.client.delete(f'/api/posts/{post.id}/')
+        self.assertEqual(deleted.status_code, 200)
+        self.assertFalse(Post.objects.filter(pk=post.id).exists())
+        self.assertFalse(Like.objects.filter(post_id=post.id).exists())
+        self.assertFalse(Comment.objects.filter(post_id=post.id).exists())
+        self.assertFalse(SavedPost.objects.filter(post_id=post.id).exists())
+
+    def test_deleting_post_preserves_linked_product_if_ordered(self):
+        customer = CustomUser.objects.create_user(
+            username='ordered_post_customer',
+            email='ordered_post_customer@example.com',
+            password='CraftlyTest123!',
+            role='CUSTOMER',
+        )
+        create_response = self.client.post(
+            '/api/posts/',
+            {
+                'image': make_post_image(),
+                'caption': 'Bowl for sale',
+                'for_sale': 'true',
+                'product_name': 'Ordered Ceramic Bowl',
+                'product_price': '45.00',
+                'product_category': 'HOME_DECOR',
+            },
+            format='multipart',
+        )
+        self.assertEqual(create_response.status_code, 201, create_response.data)
+        post = Post.objects.get()
+        product = Product.objects.get(post=post)
+
+        order = Order.objects.create(
+            customer=customer,
+            full_name='Buyer',
+            contact_number='9876543210',
+            delivery_address='1 Craft St',
+            city='Jaipur',
+            state='Rajasthan',
+            pin_code='302001',
+            total_amount=Decimal('45.00'),
+        )
+        OrderItem.objects.create(
+            order=order,
+            product=product,
+            quantity=1,
+            price_at_purchase=Decimal('45.00'),
+        )
+
+        delete_response = self.client.delete(f'/api/posts/{post.id}/')
+        self.assertEqual(delete_response.status_code, 200, delete_response.data)
+        self.assertFalse(Post.objects.filter(pk=post.id).exists())
+
+        product.refresh_from_db()
+        self.assertIsNone(product.post)
+        self.assertTrue(product.image.storage.exists(product.image.name))
+        self.assertTrue(OrderItem.objects.filter(order=order, product=product).exists())
+
+    def test_deleting_post_without_orders_cleans_up_unordered_linked_product(self):
+        create_response = self.client.post(
+            '/api/posts/',
+            {
+                'image': make_post_image(),
+                'caption': 'Unordered vase',
+                'for_sale': 'true',
+                'product_name': 'Unordered Vase',
+                'product_price': '25.00',
+                'product_category': 'HOME_DECOR',
+            },
+            format='multipart',
+        )
+        self.assertEqual(create_response.status_code, 201)
+        post = Post.objects.get()
+        product = Product.objects.get(post=post)
+        product_image_name = product.image.name
+
+        delete_response = self.client.delete(f'/api/posts/{post.id}/')
+        self.assertEqual(delete_response.status_code, 200)
+        self.assertFalse(Post.objects.filter(pk=post.id).exists())
+        self.assertFalse(Product.objects.filter(pk=product.id).exists())
+        self.assertFalse(product.image.storage.exists(product_image_name))

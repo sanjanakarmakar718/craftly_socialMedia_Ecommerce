@@ -11,6 +11,7 @@ Views for Craftly Social Media Features:
 """
 import os
 from django.db.models import Prefetch, Q
+from django.db.models.deletion import ProtectedError
 from django.db import transaction
 from rest_framework import status
 from rest_framework.views import APIView
@@ -20,6 +21,8 @@ from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from rest_framework.pagination import PageNumberPagination
 
 from accounts.models import CustomUser
+from orders.models import OrderItem
+from products.models import Product
 from .models import Post, Follow, Like, SavedPost, Comment
 from .serializers import (
     PostSerializer,
@@ -162,33 +165,61 @@ class PostDetailView(APIView):
         }, status=status.HTTP_400_BAD_REQUEST)
 
     def delete(self, request, pk):
-        post = self.get_object(pk)
-        if not post:
-            return Response({
-                'success': False,
-                'message': 'Post not found.'
-            }, status=status.HTTP_404_NOT_FOUND)
+        post_image_name = None
+        post_storage = None
+        product_image_name = None
+        product_storage = None
 
-        if post.author_id != request.user.id:
-            return Response({
-                'success': False,
-                'message': 'Unauthorized. You can only delete your own creations.'
-            }, status=status.HTTP_403_FORBIDDEN)
+        with transaction.atomic():
+            post = Post.objects.select_for_update().filter(pk=pk).first()
+            if not post:
+                return Response({
+                    'success': False,
+                    'message': 'Post not found.'
+                }, status=status.HTTP_404_NOT_FOUND)
 
-        # Remove image from storage
-        product = getattr(post, 'product', None)
-        if product and product.image:
-            product.image.storage.delete(product.image.name)
+            if post.author_id != request.user.id:
+                return Response({
+                    'success': False,
+                    'message': 'Unauthorized. You can only delete your own creations.'
+                }, status=status.HTTP_403_FORBIDDEN)
 
-        if post.image:
+            # Check for a linked product before deleting the post.
+            # If the product is referenced by existing orders, unlink it (post=None)
+            # so order history and product records stay completely intact.
+            product = Product.objects.select_for_update().filter(post=post).first()
+            if product:
+                has_orders = OrderItem.objects.filter(product=product).exists()
+                if has_orders:
+                    product.post = None
+                    product.save(update_fields=['post'])
+                elif product.image:
+                    product_image_name = product.image.name
+                    product_storage = product.image.storage
+
+            if post.image:
+                post_image_name = post.image.name
+                post_storage = post.image.storage
+
             try:
-                old_path = post.image.path
-                if os.path.exists(old_path):
-                    os.remove(old_path)
-            except Exception:
-                pass
+                post.delete()
+            except ProtectedError:
+                return Response({
+                    'success': False,
+                    'message': 'This post cannot be deleted because a linked product is part of an existing order.'
+                }, status=status.HTTP_409_CONFLICT)
 
-        post.delete()
+        # Clean up stored image files only after the database transaction succeeds.
+        for storage, image_name in (
+            (post_storage, post_image_name),
+            (product_storage, product_image_name if product_image_name != post_image_name else None),
+        ):
+            if storage and image_name:
+                try:
+                    storage.delete(image_name)
+                except Exception:
+                    pass
+
         return Response({
             'success': True,
             'message': 'Post deleted successfully.'

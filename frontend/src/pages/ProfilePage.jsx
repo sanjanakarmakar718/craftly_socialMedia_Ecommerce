@@ -28,6 +28,7 @@ export default function ProfilePage({
   const [creations, setCreations] = useState([]);
   const [creationsLoading, setCreationsLoading] = useState(false);
   const [creationsError, setCreationsError] = useState('');
+  const [postSuccessMessage, setPostSuccessMessage] = useState('');
   const [selectedPostId, setSelectedPostId] = useState(null);
   const [isOwnProfile, setIsOwnProfile] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -166,8 +167,15 @@ export default function ProfilePage({
     );
   };
 
-  const handlePostDeleted = (postId) => {
+  const handlePostDeleted = (postId, message = 'Post deleted successfully.') => {
     setCreations((previous) => previous.filter((post) => post.id !== postId));
+    setSavedCreations((previous) => previous.filter((post) => post.id !== postId));
+    setProfileData((previous) => (
+      previous
+        ? { ...previous, posts_count: Math.max(0, (previous.posts_count || 1) - 1) }
+        : previous
+    ));
+    setPostSuccessMessage(message);
   };
 
   const handleSavedChange = (postId, isSaved) => {
@@ -427,6 +435,12 @@ export default function ProfilePage({
                 <p className="profile-creations-count">
                   {creations.length} shared {creations.length === 1 ? 'creation' : 'creations'}
                 </p>
+                {postSuccessMessage && (
+                  <div className="alert-box alert-success" role="status" style={{ textAlign: 'left' }}>
+                    <span>✨</span>
+                    <span>{postSuccessMessage}</span>
+                  </div>
+                )}
                 {creationsLoading ? (
                   <div className="profile-gallery-status">
                     <PipMascot pose="sitting" size={70} />
@@ -445,6 +459,7 @@ export default function ProfilePage({
                           onOpenDetail={(selectedPost) => setSelectedPostId(selectedPost.id)}
                           onViewProduct={onNavigateToProduct}
                           onSavedChange={handleSavedChange}
+                          onPostDeleted={handlePostDeleted}
                         />
                         {post.caption && <p className="profile-creation-caption">{post.caption}</p>}
                       </div>
@@ -477,6 +492,7 @@ export default function ProfilePage({
                               onOpenDetail={(selectedPost) => setSelectedPostId(selectedPost.id)}
                               onViewProduct={onNavigateToProduct}
                               onSavedChange={handleSavedChange}
+                              onPostDeleted={handlePostDeleted}
                             />
                             <button
                               type="button"

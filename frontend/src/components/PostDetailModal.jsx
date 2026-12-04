@@ -57,6 +57,7 @@ export default function PostDetailModal({
   // Delete state
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [deleteLoading, setDeleteLoading] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
 
   // Format date in a friendly way
   const formatDate = (dateString) => {
@@ -164,12 +165,15 @@ export default function PostDetailModal({
   // Handle delete post
   const handleDeletePost = async () => {
     setDeleteLoading(true);
+    setDeleteError('');
     const result = await deletePost(postId);
     setDeleteLoading(false);
 
     if (result.ok && result.data.success) {
-      onPostDeleted && onPostDeleted(postId);
+      onPostDeleted && onPostDeleted(postId, result.data.message || 'Post deleted successfully.');
       onClose();
+    } else {
+      setDeleteError(result.data?.message || 'Could not delete this post.');
     }
   };
 
@@ -274,11 +278,16 @@ export default function PostDetailModal({
             {showDeleteConfirm && (
               <div className="delete-confirm-bar">
                 <span>Delete this creation? This cannot be undone.</span>
-                <div style={{ display: 'flex', gap: '8px' }}>
+                {deleteError && <div className="alert-box alert-error" style={{ margin: '8px 0 0' }}>{deleteError}</div>}
+                <div style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
                   <button
                     className="nav-btn nav-btn-ghost"
                     style={{ padding: '4px 12px', fontSize: '12px' }}
-                    onClick={() => setShowDeleteConfirm(false)}
+                    onClick={() => {
+                      setShowDeleteConfirm(false);
+                      setDeleteError('');
+                    }}
+                    disabled={deleteLoading}
                   >
                     Cancel
                   </button>

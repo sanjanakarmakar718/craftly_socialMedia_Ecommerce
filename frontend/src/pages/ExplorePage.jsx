@@ -17,6 +17,7 @@ export default function ExplorePage({ currentUser, onNavigateToProfile, onNaviga
   const [posts, setPosts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [successMessage, setSuccessMessage] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [activeSearch, setActiveSearch] = useState('');
   const [nextPage, setNextPage] = useState(null);
@@ -69,8 +70,9 @@ export default function ExplorePage({ currentUser, onNavigateToProfile, onNaviga
   };
 
   // Handle post deleted
-  const handlePostDeleted = (postId) => {
+  const handlePostDeleted = (postId, message = 'Post deleted successfully.') => {
     setPosts((prev) => prev.filter((p) => p.id !== postId));
+    setSuccessMessage(message);
   };
 
   // Handle post updated
@@ -120,6 +122,12 @@ export default function ExplorePage({ currentUser, onNavigateToProfile, onNaviga
         </form>
       </div>
 
+      {successMessage && (
+        <div className="alert-box alert-success" role="status">
+          <span>✨</span>
+          <span>{successMessage}</span>
+        </div>
+      )}
       {error && <div className="alert-box alert-error">{error}</div>}
 
       {/* Active Search Tag */}
@@ -176,6 +184,7 @@ export default function ExplorePage({ currentUser, onNavigateToProfile, onNaviga
                 onAuthorClick={(username) => onNavigateToProfile(username)}
                 onViewProduct={onNavigateToProduct}
                 onSavedChange={handleSavedChange}
+                onPostDeleted={handlePostDeleted}
                 compact={true}
               />
             ))}

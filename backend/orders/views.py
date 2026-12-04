@@ -238,9 +238,14 @@ class CheckoutView(APIView):
 
         serializer = CheckoutSerializer(data=request.data)
         if not serializer.is_valid():
+            first_message = 'Please complete all delivery details.'
+            for errs in serializer.errors.values():
+                if isinstance(errs, list) and errs:
+                    first_message = str(errs[0])
+                    break
             return Response({
                 'success': False,
-                'message': 'Please complete all delivery details.',
+                'message': first_message,
                 'errors': serializer.errors,
             }, status=status.HTTP_400_BAD_REQUEST)
 
@@ -352,6 +357,71 @@ class OrderDetailView(APIView):
             'success': True,
             'order': OrderSerializer(order, context={'request': request}).data,
         })
+
+
+class OrderCancelView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        role_error = customer_required_response(request)
+        if role_error:
+            return role_error
+
+        with transaction.atomic():
+            order = Order.objects.select_for_update().filter(pk=pk).first()
+            if not order:
+                return Response({
+                    'success': False,
+                    'message': 'Order not found.',
+                }, status=status.HTTP_404_NOT_FOUND)
+
+            if order.customer_id != request.user.id:
+                return Response({
+                    'success': False,
+                    'message': 'You can only cancel your own orders.',
+                }, status=status.HTTP_403_FORBIDDEN)
+
+            items = list(OrderItem.objects.select_for_update().filter(order=order))
+
+            if order.status == Order.STATUS_CANCELLED:
+                return Response({
+                    'success': False,
+                    'message': 'This order is already cancelled.',
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+            has_shipped_or_delivered_item = any(
+                item.status in (Order.STATUS_SHIPPED, Order.STATUS_DELIVERED)
+                for item in items
+            )
+            if (
+                order.status not in (Order.STATUS_PENDING, Order.STATUS_CONFIRMED)
+                or has_shipped_or_delivered_item
+            ):
+                return Response({
+                    'success': False,
+                    'message': 'This order cannot be cancelled because it has already been shipped or delivered.',
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+            order.status = Order.STATUS_CANCELLED
+            order.save(update_fields=['status'])
+            OrderItem.objects.filter(order=order).exclude(
+                status=Order.STATUS_CANCELLED,
+            ).update(status=Order.STATUS_CANCELLED)
+
+            order = (
+                Order.objects.filter(pk=order.pk)
+                .prefetch_related('items__product__artist')
+                .get()
+            )
+
+        return Response({
+            'success': True,
+            'message': f'Order #{order.pk} has been cancelled.',
+            'order': OrderSerializer(order, context={'request': request}).data,
+        }, status=status.HTTP_200_OK)
+
+    def patch(self, request, pk):
+        return self.post(request, pk)
 
 
 class ArtistOrderListView(APIView):

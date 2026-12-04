@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import PipMascot from '../assets/PipMascot';
-import { getOrder, getOrders } from '../services/api';
+import ModalOverlay from '../components/ModalOverlay';
+import { cancelOrder, getOrder, getOrders } from '../services/api';
 
 function formatPrice(price) {
   return new Intl.NumberFormat('en-IN', {
@@ -16,13 +17,23 @@ function formatDate(value) {
   }).format(new Date(value));
 }
 
+function canCancelOrder(order) {
+  if (!order || !['PENDING', 'CONFIRMED'].includes(order.status)) {
+    return false;
+  }
+  return !(order.items || []).some((item) => ['SHIPPED', 'DELIVERED'].includes(item.status));
+}
+
 export default function OrdersPage({ onViewProduct }) {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [successMessage, setSuccessMessage] = useState('');
   const [selectedOrderId, setSelectedOrderId] = useState(null);
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [loadingDetails, setLoadingDetails] = useState(false);
+  const [cancelTargetOrder, setCancelTargetOrder] = useState(null);
+  const [cancellingId, setCancellingId] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -53,6 +64,37 @@ export default function OrdersPage({ onViewProduct }) {
     else setError(result.data?.message || 'Could not load order details.');
   };
 
+  const handleConfirmCancel = async () => {
+    if (!cancelTargetOrder || cancellingId) return;
+
+    const targetId = cancelTargetOrder.id;
+    setCancellingId(targetId);
+    setError('');
+    setSuccessMessage('');
+
+    const result = await cancelOrder(targetId);
+    setCancellingId(null);
+
+    if (result.ok && result.data.success) {
+      const updatedOrder = result.data.order;
+      setOrders((previous) =>
+        previous.map((item) => (item.id === targetId ? updatedOrder : item))
+      );
+      if (selectedOrderId === targetId) {
+        setSelectedOrder(updatedOrder);
+        const refreshed = await getOrder(targetId);
+        if (refreshed.ok && refreshed.data.order) {
+          setSelectedOrder(refreshed.data.order);
+        }
+      }
+      setCancelTargetOrder(null);
+      setSuccessMessage(result.data.message || `Order #${targetId} has been cancelled.`);
+    } else {
+      setCancelTargetOrder(null);
+      setError(result.data?.message || 'Could not cancel this order.');
+    }
+  };
+
   if (loading) {
     return (
       <div className="shopping-state">
@@ -71,6 +113,12 @@ export default function OrdersPage({ onViewProduct }) {
         </div>
       </header>
 
+      {successMessage && (
+        <div className="alert-box alert-success" role="status">
+          <span>✨</span>
+          <span>{successMessage}</span>
+        </div>
+      )}
       {error && <div className="alert-box alert-error">{error}</div>}
 
       {orders.length === 0 ? (
@@ -94,13 +142,25 @@ export default function OrdersPage({ onViewProduct }) {
               </div>
               <div className="order-card-footer">
                 <p>{order.items.length} {order.items.length === 1 ? 'product' : 'products'} · {formatPrice(order.total_amount)}</p>
-                <button
-                  type="button"
-                  className="nav-btn nav-btn-ghost"
-                  onClick={() => toggleOrderDetails(order.id)}
-                >
-                  {selectedOrderId === order.id ? 'Hide Details' : 'View Details'}
-                </button>
+                <div className="order-card-actions">
+                  {canCancelOrder(order) && (
+                    <button
+                      type="button"
+                      className="nav-btn order-cancel-button"
+                      onClick={() => setCancelTargetOrder(order)}
+                      disabled={cancellingId === order.id}
+                    >
+                      {cancellingId === order.id ? 'Cancelling...' : 'Cancel Order'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="nav-btn nav-btn-ghost"
+                    onClick={() => toggleOrderDetails(order.id)}
+                  >
+                    {selectedOrderId === order.id ? 'Hide Details' : 'View Details'}
+                  </button>
+                </div>
               </div>
               {selectedOrderId === order.id && (
                 <div className="order-details">
@@ -153,6 +213,53 @@ export default function OrdersPage({ onViewProduct }) {
             </article>
           ))}
         </div>
+      )}
+
+      {cancelTargetOrder && (
+        <ModalOverlay onClose={() => !cancellingId && setCancelTargetOrder(null)}>
+          <div
+            className="modal-dialog-card confirm-dialog-card"
+            onClick={(event) => event.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="cancel-order-title"
+          >
+            <button
+              type="button"
+              className="modal-close-btn"
+              onClick={() => !cancellingId && setCancelTargetOrder(null)}
+              aria-label="Close"
+            >
+              ✕
+            </button>
+            <div className="confirm-dialog-content">
+              <PipMascot pose="confused" size={88} />
+              <h2 id="cancel-order-title">Cancel Order #{cancelTargetOrder.id}?</h2>
+              <p>
+                Are you sure you want to cancel this order of{' '}
+                <strong>{formatPrice(cancelTargetOrder.total_amount)}</strong>? This action cannot be undone.
+              </p>
+              <div className="confirm-dialog-actions">
+                <button
+                  type="button"
+                  className="nav-btn nav-btn-ghost"
+                  onClick={() => setCancelTargetOrder(null)}
+                  disabled={Boolean(cancellingId)}
+                >
+                  Keep Order
+                </button>
+                <button
+                  type="button"
+                  className="nav-btn order-cancel-confirm-button"
+                  onClick={handleConfirmCancel}
+                  disabled={Boolean(cancellingId)}
+                >
+                  {cancellingId ? 'Cancelling...' : 'Yes, Cancel Order'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </ModalOverlay>
       )}
     </div>
   );

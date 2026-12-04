@@ -186,6 +186,142 @@ class ShoppingAPITests(TestCase):
         self.assertFalse(Order.objects.exists())
         self.assertTrue(CartItem.objects.filter(cart__customer=self.customer).exists())
 
+    def test_checkout_validates_10_digit_contact_number(self):
+        self.client.force_authenticate(user=self.customer)
+        self.add_product()
+
+        invalid_numbers = (
+            '',
+            '987654321',       # 9 digits
+            '98765432101',     # 11 digits
+            '98765abc10',      # alphabetic characters
+            '+919876543210',   # special character '+'
+            '98765-43210',     # hyphen
+            '98765 43210',     # space
+        )
+        for bad_number in invalid_numbers:
+            with self.subTest(contact_number=bad_number):
+                response = self.client.post(
+                    '/api/orders/checkout/',
+                    {**self.delivery_details(), 'contact_number': bad_number},
+                    format='json',
+                )
+                self.assertEqual(response.status_code, 400)
+                self.assertIn('contact_number', response.data['errors'])
+
+        self.assertFalse(Order.objects.exists())
+
+        valid_response = self.client.post(
+            '/api/orders/checkout/',
+            {**self.delivery_details(), 'contact_number': '9876543210'},
+            format='json',
+        )
+        self.assertEqual(valid_response.status_code, 201, valid_response.data)
+        self.assertEqual(Order.objects.get().contact_number, '9876543210')
+
+    def test_customer_can_cancel_pending_and_confirmed_orders(self):
+        self.client.force_authenticate(user=self.customer)
+        for initial_status in (Order.STATUS_PENDING, Order.STATUS_CONFIRMED):
+            with self.subTest(initial_status=initial_status):
+                order = Order.objects.create(
+                    customer=self.customer,
+                    total_amount=Decimal('24.50'),
+                    status=initial_status,
+                    **self.delivery_details(),
+                )
+                item = OrderItem.objects.create(
+                    order=order,
+                    product=self.product,
+                    quantity=1,
+                    price_at_purchase=Decimal('24.50'),
+                    status=initial_status,
+                )
+
+                response = self.client.post(f'/api/orders/{order.id}/cancel/')
+                self.assertEqual(response.status_code, 200, response.data)
+                self.assertTrue(response.data['success'])
+                self.assertEqual(response.data['order']['status'], Order.STATUS_CANCELLED)
+                order.refresh_from_db()
+                item.refresh_from_db()
+                self.assertEqual(order.status, Order.STATUS_CANCELLED)
+                self.assertEqual(item.status, Order.STATUS_CANCELLED)
+
+    def test_customer_cannot_cancel_shipped_delivered_cancelled_or_others_orders(self):
+        for blocked_status in (
+            Order.STATUS_SHIPPED,
+            Order.STATUS_DELIVERED,
+            Order.STATUS_CANCELLED,
+        ):
+            with self.subTest(blocked_status=blocked_status):
+                order = Order.objects.create(
+                    customer=self.customer,
+                    total_amount=Decimal('24.50'),
+                    status=blocked_status,
+                    **self.delivery_details(),
+                )
+                OrderItem.objects.create(
+                    order=order,
+                    product=self.product,
+                    quantity=1,
+                    price_at_purchase=Decimal('24.50'),
+                    status=blocked_status,
+                )
+                self.client.force_authenticate(user=self.customer)
+                response = self.client.post(f'/api/orders/{order.id}/cancel/')
+                self.assertEqual(response.status_code, 400)
+                order.refresh_from_db()
+                self.assertEqual(order.status, blocked_status)
+
+        # Partially shipped order where order.status is still PENDING
+        mixed_order = Order.objects.create(
+            customer=self.customer,
+            total_amount=Decimal('50.00'),
+            status=Order.STATUS_PENDING,
+            **self.delivery_details(),
+        )
+        second_product = Product.objects.create(
+            artist=self.artist,
+            name='Second Craft',
+            price=Decimal('25.50'),
+            image='products/second-craft.png',
+            category='ART',
+        )
+        OrderItem.objects.create(
+            order=mixed_order,
+            product=self.product,
+            quantity=1,
+            price_at_purchase=Decimal('24.50'),
+            status=Order.STATUS_SHIPPED,
+        )
+        OrderItem.objects.create(
+            order=mixed_order,
+            product=second_product,
+            quantity=1,
+            price_at_purchase=Decimal('25.50'),
+            status=Order.STATUS_PENDING,
+        )
+        self.client.force_authenticate(user=self.customer)
+        mixed_resp = self.client.post(f'/api/orders/{mixed_order.id}/cancel/')
+        self.assertEqual(mixed_resp.status_code, 400)
+
+        # Other customer cannot cancel customer's pending order
+        pending_order = Order.objects.create(
+            customer=self.customer,
+            total_amount=Decimal('24.50'),
+            status=Order.STATUS_PENDING,
+            **self.delivery_details(),
+        )
+        self.client.force_authenticate(user=self.other_customer)
+        other_resp = self.client.post(f'/api/orders/{pending_order.id}/cancel/')
+        self.assertEqual(other_resp.status_code, 403)
+        pending_order.refresh_from_db()
+        self.assertEqual(pending_order.status, Order.STATUS_PENDING)
+
+        # Artist cannot use customer cancel endpoint
+        self.client.force_authenticate(user=self.artist)
+        artist_resp = self.client.post(f'/api/orders/{pending_order.id}/cancel/')
+        self.assertEqual(artist_resp.status_code, 403)
+
     def test_checkout_rejects_pin_codes_unless_they_are_six_digits(self):
         self.client.force_authenticate(user=self.customer)
         self.add_product()

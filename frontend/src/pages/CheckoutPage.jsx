@@ -22,6 +22,19 @@ const initialDetails = {
 const OTHER_CITY = '__other__';
 const STATE_NAMES = Object.keys(INDIAN_CITIES_BY_STATE);
 
+function getContactNumberError(value) {
+  if (!value) {
+    return 'Please enter your 10-digit mobile number.';
+  }
+  if (/[^0-9]/.test(value)) {
+    return 'Contact number must contain digits 0-9 only (no letters, spaces, or special characters).';
+  }
+  if (value.length !== 10) {
+    return 'Enter a valid 10-digit Indian mobile number.';
+  }
+  return '';
+}
+
 export default function CheckoutPage({ currentUser, onBackToCart, onOrderPlaced }) {
   const [cart, setCart] = useState(null);
   const [details, setDetails] = useState({
@@ -32,6 +45,7 @@ export default function CheckoutPage({ currentUser, onBackToCart, onOrderPlaced 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [cityIsCustom, setCityIsCustom] = useState(false);
+  const [contactError, setContactError] = useState('');
   const [pinError, setPinError] = useState('');
 
   useEffect(() => {
@@ -55,6 +69,19 @@ export default function CheckoutPage({ currentUser, onBackToCart, onOrderPlaced 
       return;
     }
 
+    if (name === 'contact_number') {
+      setError('');
+      setDetails((previous) => ({ ...previous, contact_number: value }));
+      if (/[^0-9]/.test(value)) {
+        setContactError('Contact number must contain digits 0-9 only (no letters, spaces, or special characters).');
+      } else if (value.length > 10) {
+        setContactError('Contact number must be exactly 10 digits.');
+      } else {
+        setContactError('');
+      }
+      return;
+    }
+
     if (name === 'pin_code') {
       setPinError('');
       setDetails((previous) => ({ ...previous, pin_code: value.replace(/\D/g, '').slice(0, 6) }));
@@ -62,6 +89,12 @@ export default function CheckoutPage({ currentUser, onBackToCart, onOrderPlaced 
     }
 
     setDetails((previous) => ({ ...previous, [name]: value }));
+  };
+
+  const handleContactBlur = () => {
+    if (details.contact_number) {
+      setContactError(getContactNumberError(details.contact_number));
+    }
   };
 
   const handleCityChange = (event) => {
@@ -75,8 +108,14 @@ export default function CheckoutPage({ currentUser, onBackToCart, onOrderPlaced 
 
   const handleSubmit = async (event) => {
     event.preventDefault();
-    if (!/^\d{6}$/.test(details.pin_code)) {
-      setPinError('Enter a valid six-digit PIN code.');
+    const nextContactError = getContactNumberError(details.contact_number);
+    const nextPinError = /^\d{6}$/.test(details.pin_code) ? '' : 'Enter a valid six-digit PIN code.';
+
+    setContactError(nextContactError);
+    setPinError(nextPinError);
+
+    if (nextContactError || nextPinError) {
+      setError(nextContactError || nextPinError);
       return;
     }
 
@@ -87,6 +126,13 @@ export default function CheckoutPage({ currentUser, onBackToCart, onOrderPlaced 
     if (result.ok && result.data.success) {
       onOrderPlaced(result.data.order);
     } else {
+      const apiErrors = result.data?.errors || {};
+      if (apiErrors.contact_number?.[0]) {
+        setContactError(String(apiErrors.contact_number[0]));
+      }
+      if (apiErrors.pin_code?.[0]) {
+        setPinError(String(apiErrors.pin_code[0]));
+      }
       setError(result.data?.message || 'Could not place your order.');
     }
   };
@@ -146,14 +192,27 @@ export default function CheckoutPage({ currentUser, onBackToCart, onOrderPlaced 
             <label>
               Contact number
               <input
-                className="craft-input"
+                className={`craft-input ${contactError ? 'input-error' : ''}`}
                 name="contact_number"
                 type="tel"
+                inputMode="numeric"
+                placeholder="10-digit mobile number"
                 value={details.contact_number}
                 onChange={handleChange}
-                maxLength={20}
+                onBlur={handleContactBlur}
+                maxLength={15}
+                autoComplete="tel-national"
+                aria-invalid={Boolean(contactError)}
+                aria-describedby={contactError ? 'checkout-contact-error' : 'checkout-contact-hint'}
                 required
               />
+              {contactError ? (
+                <span className="checkout-field-error" id="checkout-contact-error">{contactError}</span>
+              ) : (
+                <span className="checkout-field-hint" id="checkout-contact-hint">
+                  Enter a 10-digit Indian mobile number (digits only) so the artist can contact you.
+                </span>
+              )}
             </label>
             <label className="checkout-address-field">
               Delivery address

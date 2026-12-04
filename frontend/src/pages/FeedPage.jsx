@@ -24,6 +24,7 @@ export default function FeedPage({
   const [posts, setPosts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [successMessage, setSuccessMessage] = useState('');
   const [nextPage, setNextPage] = useState(null);
   const [loadingMore, setLoadingMore] = useState(false);
 
@@ -68,8 +69,9 @@ export default function FeedPage({
   };
 
   // Handle post deleted
-  const handlePostDeleted = (postId) => {
+  const handlePostDeleted = (postId, message = 'Post deleted successfully.') => {
     setPosts((prev) => prev.filter((p) => p.id !== postId));
+    setSuccessMessage(message);
   };
 
   // Handle post updated
@@ -119,6 +121,12 @@ export default function FeedPage({
       </div>
 
       {/* Feed Content */}
+      {successMessage && (
+        <div className="alert-box alert-success" role="status">
+          <span>✨</span>
+          <span>{successMessage}</span>
+        </div>
+      )}
       {error && <div className="alert-box alert-error">{error}</div>}
       {posts.length === 0 && !error ? (
         <div className="feed-empty-state">
@@ -149,6 +157,7 @@ export default function FeedPage({
               onAuthorClick={(username) => onNavigateToProfile(username)}
               onViewProduct={onNavigateToProduct}
               onSavedChange={handleSavedChange}
+              onPostDeleted={handlePostDeleted}
             />
           ))}
 

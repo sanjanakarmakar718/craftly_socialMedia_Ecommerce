@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import PipMascot from '../assets/PipMascot';
-import { toggleLike, toggleSavedPost } from '../services/api';
+import ModalOverlay from './ModalOverlay';
+import { deletePost, toggleLike, toggleSavedPost } from '../services/api';
 
 /**
  * PostCard Component
@@ -21,6 +22,7 @@ export default function PostCard({
   onAuthorClick,
   onViewProduct,
   onSavedChange,
+  onPostDeleted,
   compact = false,
 }) {
   const [liked, setLiked] = useState(post.is_liked || false);
@@ -28,6 +30,13 @@ export default function PostCard({
   const [likeLoading, setLikeLoading] = useState(false);
   const [saved, setSaved] = useState(post.is_saved || false);
   const [saveLoading, setSaveLoading] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [deleteLoading, setDeleteLoading] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
+
+  const isOwner = Boolean(
+    currentUser && post.author && currentUser.username === post.author.username
+  );
 
   useEffect(() => {
     setSaved(Boolean(post.is_saved));
@@ -76,6 +85,21 @@ export default function PostCard({
     setSaveLoading(false);
   };
 
+  const handleConfirmDelete = async () => {
+    if (!isOwner || deleteLoading) return;
+    setDeleteLoading(true);
+    setDeleteError('');
+    const result = await deletePost(post.id);
+    setDeleteLoading(false);
+
+    if (result.ok && result.data.success) {
+      setShowDeleteConfirm(false);
+      onPostDeleted && onPostDeleted(post.id, result.data.message || 'Post deleted successfully.');
+    } else {
+      setDeleteError(result.data?.message || 'Could not delete this post.');
+    }
+  };
+
   return (
     <div
       className={`post-card ${compact ? 'post-card-compact' : ''}`}
@@ -108,7 +132,24 @@ export default function PostCard({
               )}
             </div>
           </div>
-          <div className="post-date">{formatDate(post.created_at)}</div>
+          <div className="post-header-meta">
+            <div className="post-date">{formatDate(post.created_at)}</div>
+            {isOwner && (
+              <button
+                type="button"
+                className="post-card-delete-btn"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setDeleteError('');
+                  setShowDeleteConfirm(true);
+                }}
+                title="Delete post"
+                aria-label="Delete post"
+              >
+                🗑️ Delete
+              </button>
+            )}
+          </div>
         </div>
       )}
 
@@ -149,7 +190,7 @@ export default function PostCard({
           </button>
         )}
 
-        {/* Compact overlay with like count */}
+        {/* Compact overlay with like count and owner delete */}
         {compact && (
           <div className="post-compact-overlay">
             <span className="compact-stat">
@@ -158,6 +199,21 @@ export default function PostCard({
             <span className="compact-stat">
               💬 {post.comments_count || 0}
             </span>
+            {isOwner && (
+              <button
+                type="button"
+                className="post-compact-delete-btn"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setDeleteError('');
+                  setShowDeleteConfirm(true);
+                }}
+                title="Delete post"
+                aria-label="Delete post"
+              >
+                🗑️
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -206,6 +262,56 @@ export default function PostCard({
                 : post.caption}
             </div>
           )}
+        </div>
+      )}
+
+      {showDeleteConfirm && (
+        <div onClick={(e) => e.stopPropagation()}>
+          <ModalOverlay onClose={() => !deleteLoading && setShowDeleteConfirm(false)}>
+            <div
+              className="modal-dialog-card confirm-dialog-card"
+              onClick={(e) => e.stopPropagation()}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby={`delete-post-title-${post.id}`}
+            >
+              <button
+                type="button"
+                className="modal-close-btn"
+                onClick={() => !deleteLoading && setShowDeleteConfirm(false)}
+                aria-label="Close"
+              >
+                ✕
+              </button>
+              <div className="confirm-dialog-content">
+                <PipMascot pose="confused" size={88} />
+                <h2 id={`delete-post-title-${post.id}`}>Delete this post?</h2>
+                <p>
+                  This will remove the post from Craftly along with its likes, comments, and bookmarks.
+                  {post.product ? ' Any product linked to existing customer orders will stay safe.' : ''}
+                </p>
+                {deleteError && <div className="alert-box alert-error">{deleteError}</div>}
+                <div className="confirm-dialog-actions">
+                  <button
+                    type="button"
+                    className="nav-btn nav-btn-ghost"
+                    onClick={() => setShowDeleteConfirm(false)}
+                    disabled={deleteLoading}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    className="nav-btn order-cancel-confirm-button"
+                    onClick={handleConfirmDelete}
+                    disabled={deleteLoading}
+                  >
+                    {deleteLoading ? 'Deleting...' : 'Yes, Delete Post'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </ModalOverlay>
         </div>
       )}
     </div>

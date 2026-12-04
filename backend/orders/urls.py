@@ -8,6 +8,7 @@ from .views import (
     ArtistOrderDetailView,
     ArtistOrderItemStatusView,
     ArtistOrderListView,
+    OrderCancelView,
     OrderDetailView,
     OrderListView,
 )
@@ -25,5 +26,6 @@ urlpatterns = [
         name='artist-order-item-status',
     ),
     path('orders/artist/<int:pk>/', ArtistOrderDetailView.as_view(), name='artist-order-detail'),
+    path('orders/<int:pk>/cancel/', OrderCancelView.as_view(), name='order-cancel'),
     path('orders/<int:pk>/', OrderDetailView.as_view(), name='order-detail'),
 ]

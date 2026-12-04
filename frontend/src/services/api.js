@@ -695,6 +695,19 @@ export async function getOrder(orderId) {
   }
 }
 
+export async function cancelOrder(orderId) {
+  try {
+    const response = await fetch(`${ORDERS_API_URL}/${orderId}/cancel/`, {
+      method: 'POST',
+      headers: authHeaders(),
+    });
+    const data = await response.json();
+    return { ok: response.ok, status: response.status, data };
+  } catch (error) {
+    return { ok: false, status: 0, data: { success: false, message: 'Unable to cancel this order.' } };
+  }
+}
+
 export async function getArtistOrders() {
   try {
     const response = await fetch(`${ORDERS_API_URL}/artist/`, {

@@ -253,6 +253,9 @@ class PostCreateUpdateSerializer(serializers.ModelSerializer):
         author = self.context['request'].user
         post = Post.objects.create(author=author, **validated_data)
         if hasattr(self, 'product_serializer'):
+            product_image = self.product_serializer.validated_data.get('image')
+            if product_image:
+                product_image.seek(0)
             self.product_serializer.save(artist=author, post=post)
         return post
 

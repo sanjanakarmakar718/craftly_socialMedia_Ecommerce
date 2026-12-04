@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 from accounts.models import CustomUser
 from orders.models import Order, OrderItem
+from products.serializers import ProductSerializer
 from .models import Comment, Follow, Like, Post, SavedPost
 from products.models import Product
 
@@ -283,6 +284,36 @@ class ProductPostAPITests(TestCase):
             product_response.data['product']['id'],
             response.data['post']['product']['id'],
         )
+
+    def test_sale_product_image_stream_is_rewound_after_saving_post_image(self):
+        original_save = ProductSerializer.save
+
+        def verify_stream_is_rewound(serializer, **kwargs):
+            image_file = serializer.validated_data['image']
+            self.assertEqual(image_file.tell(), 0)
+            return original_save(serializer, **kwargs)
+
+        with patch(
+            'products.serializers.ProductSerializer.save',
+            autospec=True,
+            side_effect=verify_stream_is_rewound,
+        ):
+            response = self.client.post(
+                '/api/posts/',
+                {
+                    'image': make_post_image(),
+                    'for_sale': 'true',
+                    'product_name': 'Rewound Image Craft',
+                    'product_price': '19.50',
+                    'product_category': 'ART',
+                },
+                format='multipart',
+            )
+
+        self.assertEqual(response.status_code, 201, response.data)
+        post = Post.objects.get()
+        product = Product.objects.get(post=post)
+        self.assertTrue(product.image.storage.exists(product.image.name))
 
     def test_for_sale_post_requires_product_details(self):
         response = self.client.post(
